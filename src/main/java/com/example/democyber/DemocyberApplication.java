@@ -7,16 +7,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 @SpringBootApplication
 @RestController
-
 public class DemocyberApplication {
+
     public static void main(String[] args) {
         SpringApplication.run(DemocyberApplication.class, args);
     }
 
-
-    @GetMapping("/")
+    @GetMapping("/hello")
     public String hello() {
         return "Hello from Democyber 123 2026!";
     }
-
 }
