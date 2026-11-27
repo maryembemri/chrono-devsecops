@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chronomètre</title>
+<style>
+:root{
+  box-sizing:border-box;
+  --bg:#f3f6f4; --surface:#ffffff; --ink:#14231d; --muted:#5d6f67; --line:#d5ded9;
+  --accent:#0e7c66; --accent-ink:#ffffff; --stop:#b3361f;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0f1a16; --surface:#17261f; --ink:#e8f1ed; --muted:#8fa69b; --line:#2a3d34;
+    --accent:#3ccaa8; --accent-ink:#06211a; --stop:#ff8a70;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0f1a16; --surface:#17261f; --ink:#e8f1ed; --muted:#8fa69b; --line:#2a3d34;
+  --accent:#3ccaa8; --accent-ink:#06211a; --stop:#ff8a70;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{
+  margin:0; min-height:100vh; background:var(--bg); color:var(--ink);
+  font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  display:flex; justify-content:center; padding:24px 16px;
+}
+main{width:100%; max-width:440px}
+h1{font-size:1.1rem; font-weight:600; margin:0 0 20px; color:var(--muted)}
+.display{
+  background:var(--surface); border:1px solid var(--line); border-radius:20px;
+  padding:36px 16px; text-align:center;
+  font-family:"SF Mono",Consolas,"Roboto Mono",monospace;
+  font-variant-numeric:tabular-nums; font-size:clamp(2.6rem,13vw,4rem); letter-spacing:-.02em;
+}
+.display .ms{font-size:.55em; color:var(--muted)}
+.controls{display:flex; gap:12px; margin:20px 0 28px}
+button{
+  flex:1; font:inherit; font-weight:600; font-size:1rem; padding:16px; border-radius:14px;
+  border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer;
+}
+button:focus-visible{outline:3px solid var(--accent); outline-offset:2px}
+button:disabled{opacity:.45; cursor:not-allowed}
+#toggle{background:var(--accent); color:var(--accent-ink); border-color:var(--accent)}
+#toggle.running{background:var(--stop); border-color:var(--stop); color:var(--accent-ink)}
+h2{font-size:.95rem; margin:0 0 8px}
+ol{list-style:none; margin:0; padding:0; max-height:38vh; overflow-y:auto; border-top:1px solid var(--line)}
+li{display:flex; justify-content:space-between; padding:10px 4px; border-bottom:1px solid var(--line);
+  font-variant-numeric:tabular-nums}
+li span:first-child{color:var(--muted)}
+.empty{color:var(--muted); font-size:.9rem; padding:10px 0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Chronomètre</h1>
+  <div class="display" id="display" role="timer" aria-live="off">00:00<span class="ms">.00</span></div>
+  <div class="controls">
+    <button id="toggle">Démarrer</button>
+    <button id="lap" disabled>Tour</button>
+    <button id="reset" disabled>Réinitialiser</button>
+  </div>
+  <h2>Tours</h2>
+  <p class="empty" id="empty">Aucun tour enregistré.</p>
+  <ol id="laps"></ol>
+</main>
+<script>
+(function(){
+  var display=document.getElementById('display'), toggle=document.getElementById('toggle'),
+      lapBtn=document.getElementById('lap'), resetBtn=document.getElementById('reset'),
+      lapsEl=document.getElementById('laps'), emptyEl=document.getElementById('empty');
+  var running=false, startTime=0, elapsed=0, lastLap=0, count=0, raf=null;
+
+  function fmt(ms){
+    var cs=Math.floor(ms/10)%100, s=Math.floor(ms/1000)%60, m=Math.floor(ms/60000);
+    var p=function(n){return String(n).padStart(2,'0')};
+    return {main:p(m)+':'+p(s), cs:'.'+p(cs)};
+  }
+  function render(){
+    var t=fmt(running?elapsed+performance.now()-startTime:elapsed);
+    display.innerHTML=t.main+'<span class="ms">'+t.cs+'</span>';
+  }
+  function tick(){ render(); raf=requestAnimationFrame(tick); }
+
+  toggle.addEventListener('click',function(){
+    if(!running){
+      running=true; startTime=performance.now(); toggle.textContent='Arrêter'; toggle.classList.add('running');
+      lapBtn.disabled=false; resetBtn.disabled=false; tick();
+    }else{
+      elapsed+=performance.now()-startTime; running=false; cancelAnimationFrame(raf);
+      toggle.textContent='Reprendre'; toggle.classList.remove('running'); lapBtn.disabled=true; render();
+    }
+  });
+  lapBtn.addEventListener('click',function(){
+    var total=elapsed+performance.now()-startTime, split=total-lastLap; lastLap=total; count++;
+    var li=document.createElement('li'), a=fmt(split), b=fmt(total);
+    li.innerHTML='<span>Tour '+count+'</span><span>+'+a.main+a.cs+'</span><span>'+b.main+b.cs+'</span>';
+    lapsEl.insertBefore(li,lapsEl.firstChild); emptyEl.style.display='none';
+  });
+  resetBtn.addEventListener('click',function(){
+    running=false; cancelAnimationFrame(raf); elapsed=0; lastLap=0; count=0;
+    lapsEl.innerHTML=''; emptyEl.style.display=''; toggle.textContent='Démarrer';
+    toggle.classList.remove('running'); lapBtn.disabled=true; resetBtn.disabled=true; render();
+  });
+})();
+</script>
+</body>
+</html>
