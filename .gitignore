@@ -8,3 +8,7 @@ target/
 #   *.class pour ignorer les fichiers de classe java qui sont générer par le compilateur java.
 trivy-report.json
 pom.xml.bak
+
+.trunk/out
+.trunk/plugins
+.trunk/tools

@@ -22,13 +22,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Gitleaks scan (before compilation)
+      # 1. Secrets
       - name: Run Gitleaks scan
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Upload the Gitleaks report
       - name: Upload Gitleaks report
         if: always()
         uses: actions/upload-artifact@v4
@@ -42,38 +41,50 @@ jobs:
         with:
           java-version: "21"
           distribution: "temurin"
+          cache: maven
 
-      - name: Compile Java
-        run: mvn compile
-
+      # 2. Build
       - name: Build Java project with Maven
-        run: mvn clean package
+        run: mvn -B clean package
 
-      # Login Docker Hub
+      # 3. SAST : SonarCloud
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          args: >
+            -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
+            -Dsonar.sources=src/main
+            -Dsonar.java.binaries=target/classes
+
+      # 4. Image Docker
       - name: Login to Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Build Docker image
       - name: Build Docker image
         run: docker build -t $DOCKER_IMAGE_NAME .
 
-      # Image details (name, tag, size)
       - name: Show image details
         run: docker images $DOCKER_IMAGE_NAME
 
-      # Test Docker image
       - name: Test Docker image locally
         run: |
           docker run -d --name chrono-test -p 8080:8080 $DOCKER_IMAGE_NAME
-          sleep 10
-          curl -f http://localhost:8080/actuator/health || echo "App not responding"
-          docker stop chrono-test
-          docker rm chrono-test
+          for i in $(seq 1 30); do
+            if curl -sf http://localhost:8080/actuator/health; then
+              echo "App OK"; ok=1; break
+            fi
+            sleep 2
+          done
+          if [ -z "$ok" ]; then docker logs chrono-test; docker rm -f chrono-test; exit 1; fi
+          docker rm -f chrono-test
 
-      # Trivy : rapport JSON (ne bloque pas)
+      # 5. SCA / image : Trivy
       - name: Trivy report (JSON)
         uses: aquasecurity/trivy-action@0.35.0
         with:
@@ -83,7 +94,6 @@ jobs:
           exit-code: "0"
           severity: "CRITICAL,HIGH"
 
-      # Upload du rapport Trivy
       - name: Upload Trivy report
         if: always()
         uses: actions/upload-artifact@v4
@@ -92,7 +102,6 @@ jobs:
           path: trivy-report.json
           if-no-files-found: warn
 
-      # Trivy : scan bloquant
       - name: Scan Docker image with Trivy
         uses: aquasecurity/trivy-action@0.35.0
         with:
@@ -101,6 +110,36 @@ jobs:
           exit-code: "1"
           severity: "CRITICAL,HIGH"
 
-      # Push Docker image sur Docker Hub
+      # 6. DAST : ZAP sur l'application en marche
+      - name: Start app for DAST
+        run: |
+          docker run -d --name chrono-dast -p 8080:8080 $DOCKER_IMAGE_NAME
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:8080/actuator/health && break
+            sleep 2
+          done
+
+      - name: ZAP baseline scan
+        continue-on-error: true   # à retirer une fois les alertes corrigées
+        run: |
+          mkdir -p zap && chmod 777 zap
+          docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8080 -r zap-report.html -J zap-report.json
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap/
+          if-no-files-found: warn
+
+      - name: Stop app
+        if: always()
+        run: docker rm -f chrono-dast || true
+
+      # 7. Publication (uniquement sur push vers main)
       - name: Push Docker image
+        if: github.event_name == 'push'
         run: docker push $DOCKER_IMAGE_NAME
