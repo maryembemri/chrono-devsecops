@@ -1,5 +1,7 @@
 # Image de base minimale : JRE 21 sur Alpine (peu de paquets, donc peu de vulnerabilites)
 FROM eclipse-temurin:21-jre-alpine
+# Mise a jour des paquets systeme pour appliquer les correctifs de securite disponibles
+RUN apk upgrade --no-cache
 # Dossier de travail dans le conteneur
 WORKDIR /app
 # Copie du jar construit par Maven
