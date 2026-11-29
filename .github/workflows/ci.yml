@@ -43,11 +43,11 @@ jobs:
           distribution: "temurin"
           cache: maven
 
-      # 2. Build
-      - name: Build Java project with Maven
-        run: mvn -B clean package
+      # 2. Build + tests + couverture (JaCoCo)
+      - name: Build, test and generate coverage
+        run: mvn -B clean verify
 
-      # 3. SAST : SonarCloud
+      # 3. SAST : SonarCloud (bloque si le Quality Gate echoue)
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@v6
         env:
@@ -57,7 +57,11 @@ jobs:
             -Dsonar.organization=${{ secrets.SONAR_ORGANIZATION }}
             -Dsonar.projectKey=${{ secrets.SONAR_PROJECT_KEY }}
             -Dsonar.sources=src/main
+            -Dsonar.tests=src/test
             -Dsonar.java.binaries=target/classes
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+            -Dsonar.coverage.exclusions=src/main/resources/static/**
+            -Dsonar.qualitygate.wait=true
 
       # 4. Image Docker
       - name: Login to Docker Hub
@@ -120,7 +124,6 @@ jobs:
           done
 
       - name: ZAP baseline scan
-        continue-on-error: true   # à retirer une fois les alertes corrigées
         run: |
           mkdir -p zap && chmod 777 zap
           docker run --rm --network host -v "$PWD/zap:/zap/wrk:rw" \
