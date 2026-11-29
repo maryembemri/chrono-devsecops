@@ -12,3 +12,5 @@ pom.xml.bak
 .trunk/out
 .trunk/plugins
 .trunk/tools
+
+zap-local/
