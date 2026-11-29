@@ -1,10 +1,13 @@
-FROM eclipse-temurin:21-jdk-jammy
+# Image de base minimale : JRE 21 sur Alpine (peu de paquets, donc peu de vulnerabilites)
+FROM eclipse-temurin:21-jre-alpine
+# Dossier de travail dans le conteneur
 WORKDIR /app
+# Copie du jar construit par Maven
 COPY target/chrono-0.0.1-SNAPSHOT.jar app.jar
+# Utilisateur non-root pour limiter l'impact d'une compromission
+RUN addgroup -S app && adduser -S app -G app
+USER app
+# Port d'ecoute de l'application
 EXPOSE 8080
+# Commande de demarrage
 ENTRYPOINT ["java", "-jar", "app.jar"]
-# on telecharger une image de base qui contient linux jammy et jdk21 nom:tag(pour preciser la version)
-# on crrer /app dossier de travail dans le conteneur pour que toute les commande executer dans ce dossier (mkdir app puis cd app)
-#copier le fichierde ton pc vers l'image docker  et le renommer en app.jar
-#indiquer que l'application ecoute sur le port 8080
-#la commande executer au demarrage du conteneur est java -jar app.jar pour lancer l'application
